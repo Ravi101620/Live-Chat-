@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Live Chat</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lucide@0.263.0/dist/umd/lucide.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&amp;family=Space+Mono:wght@400;700&amp;display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: 'DM Sans', sans-serif; margin: 0; }
+    .mono { font-family: 'Space Mono', monospace; }
+
+    .chat-scroll::-webkit-scrollbar { width: 6px; }
+    .chat-scroll::-webkit-scrollbar-track { background: transparent; }
+    .chat-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: slideUp 0.25s ease-out; }
+
+    @keyframes pulse-dot {
+      0%, 80%, 100% { opacity: 0.3; transform: scale(0.8); }
+      40% { opacity: 1; transform: scale(1); }
+    }
+    .typing-dot { animation: pulse-dot 1.4s infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+    .online-pulse {
+      animation: onlinePulse 2s infinite;
+    }
+    @keyframes onlinePulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.5); }
+      50% { box-shadow: 0 0 0 4px rgba(52, 211, 153, 0); }
+    }
+
+    .sidebar-user { transition: background 0.15s; }
+    .sidebar-user:hover { background: rgba(255,255,255,0.05); }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full w-full flex" style="background: #0f172a;">
+   <!-- Auth Modal -->
+   <div id="auth-modal" class="fixed inset-0 z-50 flex items-center justify-center" style="background: rgba(0,0,0,0.6);">
+    <div class="bg-slate-900 rounded-2xl p-8 max-w-sm w-full mx-4 shadow-2xl" style="background: #0b1120;">
+     <h2 class="text-2xl font-bold mb-6" style="color: #e2e8f0;">Join Chat</h2>
+     <div class="space-y-4">
+      <div>
+       <label class="block text-sm font-medium mb-2" style="color: #cbd5e1;">Your Name</label> <input id="auth-name" type="text" placeholder="Enter your name" class="w-full px-4 py-2.5 rounded-lg border outline-none text-sm" style="background: #1e293b; border-color: #334155; color: #e2e8f0;">
+      </div>
+      <div>
+       <label class="block text-sm font-medium mb-2" style="color: #cbd5e1;">Role</label> <select id="auth-role" class="w-full px-4 py-2.5 rounded-lg border outline-none text-sm" style="background: #1e293b; border-color: #334155; color: #e2e8f0;"> <option value="user">User</option> <option value="admin">Admin</option> </select>
+      </div>
+      <p class="text-xs" style="color: #94a3b8;">Admin role shows moderation tools and analytics</p><button onclick="authJoin()" class="w-full py-2.5 rounded-lg font-semibold transition-all" style="background: #6366f1; color: #fff;">Join Chat</button>
+     </div>
+    </div>
+   </div><!-- Sidebar -->
+   <aside id="sidebar" class="hidden md:flex flex-col w-72 border-r" style="background: #0b1120; border-color: #1e293b;"><!-- Sidebar Header -->
+    <div class="p-5 border-b" style="border-color: #1e293b;">
+     <h1 id="sidebar-title" class="text-lg font-bold" style="color: #e2e8f0;">Live Chat</h1>
+     <p id="sidebar-welcome" class="text-xs mt-1" style="color: #64748b;">Welcome to the chat!</p>
+     <div class="mt-3 flex items-center gap-2">
+      <div class="w-2 h-2 rounded-full" style="background: #34d399;"></div>
+      <p class="text-xs" style="color: #64748b;" id="current-role-display">User Mode</p>
+     </div>
+    </div><!-- Online Users -->
+    <div class="p-4">
+     <p class="text-xs font-semibold uppercase tracking-wider mb-3" style="color: #475569;">Online — 4</p>
+     <div class="space-y-1" id="user-list">
+      <div class="sidebar-user flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer" style="background: rgba(99,102,241,0.12);">
+       <div class="relative">
+        <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="background: #6366f1; color: #fff;">
+         Y
+        </div>
+        <div class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 online-pulse" style="background: #34d399; border-color: #0b1120;"></div>
+       </div>
+       <div>
+        <p class="text-sm font-medium" style="color: #e2e8f0;">You</p>
+        <p class="text-xs" style="color: #64748b;">Online</p>
+       </div>
+      </div>
+      <div class="sidebar-user flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer">
+       <div class="relative">
+        <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="background: #f43f5e; color: #fff;">
+         A
+        </div>
+        <div class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 online-pulse" style="background: #34d399; border-color: #0b1120;"></div>
+       </div>
+       <div>
+        <p class="text-sm font-medium" style="color: #e2e8f0;">Alice</p>
+        <p class="text-xs" style="color: #64748b;">Online</p>
+       </div>
+      </div>
+      <div class="sidebar-user flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer">
+       <div class="relative">
+        <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="background: #f59e0b; color: #fff;">
+         B
+        </div>
+        <div class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 online-pulse" style="background: #34d399; border-color: #0b1120;"></div>
+       </div>
+       <div>
+        <p class="text-sm font-medium" style="color: #e2e8f0;">Bob</p>
+        <p class="text-xs" style="color: #64748b;">Online</p>
+       </div>
+      </div>
+      <div class="sidebar-user flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer">
+       <div class="relative">
+        <div class="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold" style="background: #06b6d4; color: #fff;">
+         C
+        </div>
+        <div class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2" style="background: #64748b; border-color: #0b1120;"></div>
+       </div>
+       <div>
+        <p class="text-sm font-medium" style="color: #e2e8f0;">Charlie</p>
+        <p class="text-xs" style="color: #64748b;">Away</p>
+       </div>
+      </div>
+     </div>
+    </div><!-- Connection Status -->
+    <div class="mt-auto p-4 border-t space-y-3" style="border-color: #1e293b;">
+     <!-- Admin Panel Toggle -->
+     <div id="admin-toggle-container" class="hidden">
+      <button onclick="toggleAdminPanel()" class="w-full flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors" style="background: #f59e0b; color: #000;"> <i data-lucide="shield" style="width:16px;height:16px;"></i> Admin Panel </button>
+     </div>
+     <div class="flex items-center gap-2">
+      <div class="w-2 h-2 rounded-full" style="background: #34d399;"></div><span class="mono text-xs" style="color: #64748b;">Connected via WebSocket</span>
+     </div><button onclick="authLogout()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-sm text-white transition-colors" style="background: #e11d48;"> <i data-lucide="log-out" style="width:16px;height:16px;"></i> Logout </button>
+    </div>
+   </aside><!-- Main Chat Area -->
+   <main class="flex-1 flex flex-col h-full min-w-0"><!-- Chat Header -->
+    <header class="flex items-center justify-between px-5 py-3 border-b" style="background: #0f172a; border-color: #1e293b;">
+     <div class="flex items-center gap-3"><button id="mobile-menu-btn" class="md:hidden p-1.5 rounded-lg" style="color: #94a3b8;" onclick="toggleSidebar()"> <i data-lucide="menu" style="width:20px;height:20px;"></i> </button>
+      <div class="flex items-center gap-2">
+       <div class="w-8 h-8 rounded-lg flex items-center justify-center" style="background: #6366f1;"><i data-lucide="hash" style="width:16px;height:16px;color:#fff;"></i>
+       </div>
+       <div>
+        <h2 id="header-title" class="text-sm font-semibold" style="color: #e2e8f0;">general</h2>
+        <p class="text-xs" style="color: #64748b;">4 members</p>
+       </div>
+      </div>
+     </div>
+     <div class="flex items-center gap-2"><button class="p-2 rounded-lg hover:bg-white/5" style="color: #64748b;" title="Search"> <i data-lucide="search" style="width:18px;height:18px;"></i> </button> <button class="p-2 rounded-lg hover:bg-white/5" style="color: #64748b;" title="Pin"> <i data-lucide="pin" style="width:18px;height:18px;"></i> </button>
+     </div>
+    </header><!-- Messages -->
+    <div id="messages" class="flex-1 overflow-y-auto chat-scroll px-5 py-4 space-y-1" style="background: #0f172a;"><!-- Empty state -->
+     <div id="empty-state" class="flex flex-col items-center justify-center h-full text-center">
+      <div class="w-16 h-16 rounded-2xl flex items-center justify-center mb-4" style="background: #1e293b;"><i data-lucide="message-circle" style="width:32px;height:32px;color:#6366f1;"></i>
+      </div>
+      <p class="text-lg font-semibold" style="color: #e2e8f0;">No messages yet</p>
+      <p class="text-sm mt-1" style="color: #64748b;">Be the first to say something!</p>
+     </div>
+    </div><!-- Typing Indicator -->
+    <div id="typing-indicator" class="hidden px-5 py-1">
+     <div class="flex items-center gap-2">
+      <div class="flex gap-1">
+       <div class="typing-dot w-1.5 h-1.5 rounded-full" style="background: #64748b;"></div>
+       <div class="typing-dot w-1.5 h-1.5 rounded-full" style="background: #64748b;"></div>
+       <div class="typing-dot w-1.5 h-1.5 rounded-full" style="background: #64748b;"></div>
+      </div><span id="typing-text" class="text-xs" style="color: #64748b;">Alice is typing...</span>
+     </div>
+    </div><!-- Input Area -->
+    <div class="p-4 border-t" style="border-color: #1e293b;">
+     <form id="chat-form" class="flex items-center gap-3" onsubmit="return false;"><button type="button" class="p-2 rounded-lg hover:bg-white/5 flex-shrink-0" style="color: #64748b;"> <i data-lucide="plus-circle" style="width:20px;height:20px;"></i> </button>
+      <div class="flex-1 flex items-center rounded-xl px-4 py-2.5" style="background: #1e293b;"><input id="msg-input" type="text" placeholder="Message #general" autocomplete="off" class="flex-1 bg-transparent outline-none text-sm" style="color: #e2e8f0;" aria-label="Type a message"> <button type="button" class="ml-2 p-1 flex-shrink-0" style="color: #64748b;"> <i data-lucide="smile" style="width:18px;height:18px;"></i> </button>
+      </div><button type="submit" id="send-btn" class="p-2.5 rounded-xl flex-shrink-0 transition-colors" style="background: #6366f1; color: #fff;"> <i data-lucide="send" style="width:18px;height:18px;"></i> </button>
+     </form>
+    </div>
+   </main><!-- Mobile Sidebar Overlay -->
+   <div id="sidebar-overlay" class="hidden fixed inset-0 z-40 bg-black/60 md:hidden" onclick="toggleSidebar()"></div>
+   <div id="mobile-sidebar" class="hidden fixed inset-y-0 left-0 z-50 w-72 md:hidden" style="background: #0b1120;"></div>
+  </div>
+  <script>
+    // ---- State ----
+    let allMessages = [];
+    let currentRecordCount = 0;
+    const MY_NAME = 'You';
+    const MY_COLOR = '#6366f1';
+    let currentUser = null;
+    let isAdmin = false;
+
+    const botUsers = [
+      { name: 'Alice', color: '#f43f5e' },
+      { name: 'Bob', color: '#f59e0b' },
+    ];
+
+    const botResponses = [
+      "That's really interesting!",
+      "hello",
+      "Are you dobe with your work",
+      "tell me something about your self",
+      "Have a great day ",
+      "I totally agree 👍",
+      "Haha nice one 😄",
+      "Good point!",
+      "Can you tell me more?",
+      "That's awesome!",
+      "I was thinking the same thing",
+      "Cool! 🔥",
+    ];
+
+    // ---- Default Config ----
+    const defaultConfig = {
+      app_title: 'Live Chat',
+      welcome_message: 'Welcome to the chat!',
+      background_color: '#0f172a',
+      surface_color: '#1e293b',
+      text_color: '#e2e8f0',
+      primary_action_color: '#6366f1',
+      secondary_action_color: '#64748b',
+      font_family: 'DM Sans',
+      font_size: 14,
+    };
+
+    // ---- Element SDK ----
+    window.elementSdk.init({
+      defaultConfig,
+      onConfigChange: async (config) => {
+        const c = { ...defaultConfig, ...config };
+        const font = c.font_family || defaultConfig.font_family;
+        const fs = c.font_size || defaultConfig.font_size;
+        const stack = `${font}, sans-serif`;
+
+        document.body.style.fontFamily = stack;
+        document.body.style.fontSize = fs + 'px';
+
+        document.getElementById('app').style.background = c.background_color;
+        document.querySelector('main').querySelectorAll('header, #messages, .border-t')[0].style.background = c.background_color;
+        document.getElementById('messages').style.background = c.background_color;
+
+        document.getElementById('sidebar-title').textContent = c.app_title;
+        document.getElementById('sidebar-welcome').textContent = c.welcome_message;
+
+        // Colors
+        document.querySelectorAll('[data-role="msg-mine"] .msg-bubble').forEach(el => {
+          el.style.background = c.primary_action_color;
+        });
+
+        document.getElementById('send-btn').style.background = c.primary_action_color;
+
+        document.querySelectorAll('.msg-text').forEach(el => {
+          el.style.color = c.text_color;
+        });
+      },
+      mapToCapabilities: (config) => {
+        const c = { ...defaultConfig, ...config };
+        return {
+          recolorables: [
+            { get: () => c.background_color || defaultConfig.background_color, set: (v) => { c.background_color = v; window.elementSdk.setConfig({ background_color: v }); } },
+            { get: () => c.surface_color || defaultConfig.surface_color, set: (v) => { c.surface_color = v; window.elementSdk.setConfig({ surface_color: v }); } },
+            { get: () => c.text_color || defaultConfig.text_color, set: (v) => { c.text_color = v; window.elementSdk.setConfig({ text_color: v }); } },
+            { get: () => c.primary_action_color || defaultConfig.primary_action_color, set: (v) => { c.primary_action_color = v; window.elementSdk.setConfig({ primary_action_color: v }); } },
+            { get: () => c.secondary_action_color || defaultConfig.secondary_action_color, set: (v) => { c.secondary_action_color = v; window.elementSdk.setConfig({ secondary_action_color: v }); } },
+          ],
+          borderables: [],
+          fontEditable: {
+            get: () => c.font_family || defaultConfig.font_family,
+            set: (v) => { c.font_family = v; window.elementSdk.setConfig({ font_family: v }); }
+          },
+          fontSizeable: {
+            get: () => c.font_size || defaultConfig.font_size,
+            set: (v) => { c.font_size = v; window.elementSdk.setConfig({ font_size: v }); }
+          },
+        };
+      },
+      mapToEditPanelValues: (config) => {
+        const c = { ...defaultConfig, ...config };
+        return new Map([
+          ['app_title', c.app_title || defaultConfig.app_title],
+          ['welcome_message', c.welcome_message || defaultConfig.welcome_message],
+        ]);
+      }
+    });
+
+    // ---- Data SDK ----
+    const dataHandler = {
+      onDataChanged(data) {
+        allMessages = data;
+        currentRecordCount = data.length;
+        renderMessages(data);
+      }
+    };
+
+    (async () => {
+      const res = await window.dataSdk.init(dataHandler);
+      if (!res.isOk) console.error('Data SDK init failed');
+    })();
+
+    // ---- Render Messages ----
+    function renderMessages(messages) {
+      const container = document.getElementById('messages');
+      const emptyState = document.getElementById('empty-state');
+
+      if (messages.length === 0) {
+        emptyState.style.display = 'flex';
+        // Remove all message elements but keep empty state
+        [...container.children].forEach(el => {
+          if (el.id !== 'empty-state') el.remove();
+        });
+        return;
+      }
+      emptyState.style.display = 'none';
+
+      const existingEls = new Map();
+      [...container.children].forEach(el => {
+        if (el.dataset.msgId) existingEls.set(el.dataset.msgId, el);
+      });
+
+      const sorted = [...messages].sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+
+      sorted.forEach(msg => {
+        const id = msg.__backendId;
+        if (existingEls.has(id)) {
+          existingEls.delete(id);
+          return; // Already exists
+        }
+        const el = createMessageElement(msg);
+        container.appendChild(el);
+      });
+
+      existingEls.forEach(el => el.remove());
+
+      // Scroll to bottom
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function createMessageElement(msg) {
+      const isMine = msg.sender === MY_NAME;
+      const div = document.createElement('div');
+      div.dataset.msgId = msg.__backendId;
+      if (isMine) div.dataset.role = 'msg-mine';
+      div.className = `flex msg-enter ${isMine ? 'justify-end' : 'justify-start'} mb-3`;
+
+      const time = new Date(msg.timestamp);
+      const timeStr = time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const color = msg.avatar_color || '#6366f1';
+      const initial = msg.sender.charAt(0).toUpperCase();
+
+      if (isMine) {
+        div.innerHTML = `
+          <div class="max-w-xs sm:max-w-sm">
+            <div class="msg-bubble px-4 py-2.5 rounded-2xl rounded-br-md" style="background:${MY_COLOR};">
+              <p class="msg-text text-sm" style="color:#fff;">${escapeHtml(msg.text)}</p>
+            </div>
+            <p class="text-right text-xs mt-1 mono" style="color:#475569;">${timeStr}</p>
+          </div>`;
+      } else {
+        div.innerHTML = `
+          <div class="flex gap-2.5 max-w-xs sm:max-w-sm">
+            <div class="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center text-xs font-bold" style="background:${color};color:#fff;">${initial}</div>
+            <div>
+              <p class="text-xs font-semibold mb-1" style="color:${color};">${escapeHtml(msg.sender)}</p>
+              <div class="px-4 py-2.5 rounded-2xl rounded-bl-md" style="background:#1e293b;">
+                <p class="msg-text text-sm" style="color:#e2e8f0;">${escapeHtml(msg.text)}</p>
+              </div>
+              <p class="text-xs mt-1 mono" style="color:#475569;">${timeStr}</p>
+            </div>
+          </div>`;
+      }
+      return div;
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.textContent = str;
+      return d.innerHTML;
+    }
+
+    // ---- Send Message ----
+    const form = document.getElementById('chat-form');
+    const input = document.getElementById('msg-input');
+    const sendBtn = document.getElementById('send-btn');
+
+    async function sendMessage() {
+      const text = input.value.trim();
+      if (!text) return;
+
+      if (currentRecordCount >= 999) {
+        showToast('Message limit reached. Please clear some messages.');
+        return;
+      }
+
+      input.value = '';
+      sendBtn.disabled = true;
+      sendBtn.style.opacity = '0.5';
+
+      const result = await window.dataSdk.create({
+        sender: MY_NAME,
+        text: text,
+        timestamp: new Date().toISOString(),
+        avatar_color: MY_COLOR,
+      });
+
+      sendBtn.disabled = false;
+      sendBtn.style.opacity = '1';
+
+      if (!result.isOk) {
+        showToast('Failed to send messange');
+        return;
+      }
+
+      // Simulate bot reply
+      simulateBotReply();
+    }
+
+    form.addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+    sendBtn.addEventListener('click', (e) => { e.preventDefault(); sendMessage(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+    });
+
+    // ---- Bot Simulation ----
+    function simulateBotReply() {
+      const bot = botUsers[Math.floor(Math.random() * botUsers.length)];
+      const typingEl = document.getElementById('typing-indicator');
+      const typingText = document.getElementById('typing-text');
+
+      typingText.textContent = `${bot.name} is typing...`;
+      typingEl.classList.remove('hidden');
+
+      const delay = 1200 + Math.random() * 2000;
+      setTimeout(async () => {
+        typingEl.classList.add('hidden');
+        if (currentRecordCount >= 999) return;
+
+        const reply = botResponses[Math.floor(Math.random() * botResponses.length)];
+        await window.dataSdk.create({
+          sender: bot.name,
+          text: reply,
+          timestamp: new Date().toISOString(),
+          avatar_color: bot.color,
+        });
+      }, delay);
+    }
+
+    // ---- Toast ----
+    function showToast(msg) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg text-sm font-medium z-50';
+      toast.style.cssText = 'background:#f43f5e;color:#fff;';
+      toast.textContent = msg;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+
+    // ---- Mobile Sidebar ----
+    function toggleSidebar() {
+      const overlay = document.getElementById('sidebar-overlay');
+      const mobileSb = document.getElementById('mobile-sidebar');
+      const isOpen = !overlay.classList.contains('hidden');
+
+      if (isOpen) {
+        overlay.classList.add('hidden');
+        mobileSb.classList.add('hidden');
+        mobileSb.innerHTML = '';
+      } else {
+        const sidebar = document.getElementById('sidebar');
+        mobileSb.innerHTML = sidebar.innerHTML;
+        overlay.classList.remove('hidden');
+        mobileSb.classList.remove('hidden');
+      }
+    }
+
+    // Init icons
+    lucide.createIcons();
+
+    // ---- Auth Functions ----
+    function authJoin() {
+      const name = document.getElementById('auth-name').value.trim();
+      const role = document.getElementById('auth-role').value;
+      
+      if (!name) {
+        showToast('Enter your frist name ');
+        showToast('Enter your last name ');
+        return;
+      }
+
+      currentUser = name;
+      isAdmin = role === 'admin';
+      
+      // Hide auth modal
+      document.getElementById('auth-modal').style.display = 'none';
+      
+      // Update UI
+      updateRoleDisplay();
+      showAdminToggleIfNeeded();
+      lucide.createIcons();
+    }
+
+    function authLogout() {
+      currentUser = null;
+      isAdmin = false;
+      document.getElementById('auth-modal').style.display = 'flex';
+      document.getElementById('auth-name').value = '';
+      document.getElementById('auth-role').value = 'user';
+      updateRoleDisplay();
+      showAdminToggleIfNeeded();
+      lucide.createIcons();
+    }
+
+    function updateRoleDisplay() {
+      const display = document.getElementById('current-role-display');
+      if (isAdmin) {
+        display.textContent = '👮 Admin Mode';
+        display.style.color = '#f59e0b';
+      } else {
+        display.textContent = '👤 User Mode';
+        display.style.color = '#64748b';
+      }
+    }
+
+    function showAdminToggleIfNeeded() {
+      const container = document.getElementById('admin-toggle-container');
+      container.style.display = isAdmin ? 'block' : 'none';
+    }
+
+    // ---- Admin Panel Functions ----
+    function toggleAdminPanel() {
+      if (!isAdmin) return;
+      const panel = document.getElementById('admin-panel');
+      const modal = document.getElementById('admin-panel-modal');
+      const isHidden = panel.classList.contains('hidden');
+      
+      if (isHidden) {
+        panel.classList.remove('hidden');
+        modal.classList.remove('hidden');
+        updateAdminStats();
+      } else {
+        panel.classList.add('hidden');
+        modal.classList.add('hidden');
+      }
+      lucide.createIcons();
+    }
+
+    function updateAdminStats() {
+      document.getElementById('stat-total').textContent = allMessages.length;
+      const yourCount = allMessages.filter(m => m.sender === MY_NAME).length;
+      document.getElementById('stat-yours').textContent = yourCount;
+    }
+
+    async function clearAllMessages() {
+      if (!isAdmin) return;
+      
+      // Show confirmation
+      const confirmed = confirm('⚠️ Are you sure? This will delete all messages. This cannot be undone.');
+      if (!confirmed) return;
+
+      // Delete all messages
+      const toDelete = [...allMessages];
+      for (const msg of toDelete) {
+        await window.dataSdk.delete(msg);
+      }
+
+      showToast('✅ All messages cleared');
+      toggleAdminPanel();
+    }
+
+    function showRecentMessages() {
+      if (!isAdmin) return;
+      
+      const modal = document.getElementById('recent-modal');
+      const list = document.getElementById('recent-list');
+      
+      // Get last 10 messages
+      const recent = [...allMessages].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 10);
+      
+      if (recent.length === 0) {
+        list.innerHTML = '<p style="color: #64748b; text-align: center; py-8;">No messages yet</p>';
+      } else {
+        list.innerHTML = recent.map(msg => `
+          <div class="flex justify-between items-start p-3 rounded-lg" style="background: #1e293b;">
+            <div>
+              <p class="text-sm font-semibold" style="color: ${msg.avatar_color};">${escapeHtml(msg.sender)}</p>
+              <p class="text-xs mt-1" style="color: #cbd5e1;">${escapeHtml(msg.text)}</p>
+              <p class="text-xs mt-2 mono" style="color: #475569;">${new Date(msg.timestamp).toLocaleTimeString()}</p>
+            </div>
+            <button onclick="deleteMessageAdmin('${msg.__backendId}')" title="Delete" style="color: #f43f5e; padding: 4px 8px; border-radius: 4px; background: #1e293b;cursor: pointer;">
+              <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+            </button>
+          </div>
+        `).join('');
+      }
+      
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    async function deleteMessageAdmin(msgId) {
+      if (!isAdmin) return;
+      
+      const msg = allMessages.find(m => m.__backendId === msgId);
+      if (!msg) return;
+      
+      await window.dataSdk.delete(msg);
+      showRecentMessages(); // Refresh list
+      showToast('Message deleted');
+    }
+
+    function broadcastMessage() {
+      if (!isAdmin) return;
+      
+      const input = prompt('📢 Enter announcement:');
+      if (!input) return;
+
+      // For now, just show it as a toast
+      showToast('📢 Announcement would be sent to all users');
+    }
+
+    // ---- Toast ----
+    function showToast(msg) {
+      const toast = document.createElement('div');
+      toast.className = 'fixed top-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg text-sm font-medium z-50';
+      toast.style.cssText = 'background:#f43f5e;color:#fff;';
+      toast.textContent = msg;
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 3000);
+    }
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9e92fcecf39c91c4',t:'MTc3NTY2OTMwMS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
